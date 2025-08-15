@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Uploader PDF → Webhook (n8n)</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-600: #1d4ed8;
+      --primary-200: #93c5fd;
+      --bg: #f3f4f6;
+      --card-bg: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --positive-bg: #f0fdf4;
+      --positive-border: #16a34a;
+      --negative-bg: #fee2e2;
+      --negative-border: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f19;
+        --card-bg: #121827;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --border: #1f2937;
+        --positive-bg: #062e12;
+        --negative-bg: #2a0f12;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(1200px 600px at 10% -10%, rgba(37,99,235,0.08), transparent 60%),
+                  radial-gradient(800px 400px at 110% 0%, rgba(16,185,129,0.06), transparent 60%),
+                  var(--bg);
+      margin: 0;
+      padding: 24px 12px;
+      color: var(--text);
+    }
+    .container {
+      max-width: 860px;
+      margin: 24px auto;
+      background: var(--card-bg);
+      padding: 20px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    }
+    h1 {
+      text-align: left;
+      margin: 0 0 8px 0;
+      font-size: 28px;
+    }
+    p.subtitle { color: var(--muted); margin: 0 0 18px 0; }
+    .settings { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 16px; }
+    .form-group { margin-top: 8px; }
+    .label { display: block; font-weight: 600; margin-bottom: 6px; }
+    .input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(37,99,235,0.15);
+    }
+    .help { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dropzone {
+      border: 2px dashed #888;
+      border-radius: 14px;
+      padding: 28px 18px;
+      text-align: center;
+      color: #666;
+      transition: 0.25s ease;
+      cursor: pointer;
+      background: #fafafa;
+    }
+    .dropzone:hover { transform: translateY(-1px); }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: var(--primary);
+      box-shadow: inset 0 0 0 2px rgba(37,99,235,0.15);
+    }
+    /* input de archivo visible en la caja */
+    .file-native { margin-top: 10px; }
+    .file-info {
+      display: none;
+      margin-top: 10px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(0,0,0,0.03);
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      margin-top: 14px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: white;
+      font-size: 15px;
+      cursor: pointer;
+      transition: transform .06s ease, background .2s ease, box-shadow .2s ease;
+      box-shadow: 0 6px 16px rgba(37,99,235,0.25);
+    }
+    .btn:hover { background: var(--primary-600); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn.secondary { background: #e5e7eb; color: #111827; box-shadow: none; }
+    .btn.secondary:hover { background: #d1d5db; }
+    .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); box-shadow: none; }
+    .btn:disabled { background: var(--primary-200); cursor: not-allowed; box-shadow: none; }
+    .progress {
+      display: none;
+      margin-top: 14px;
+      width: 100%;
+      height: 10px;
+      background: #eef2ff;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--primary), #10b981);
+      transition: width .2s ease;
+    }
+    .preview {
+      display: none;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f9fafb;
+    }
+    .preview embed, .preview iframe, .preview object { width: 100%; height: 320px; border: 0; display: block; }
+    .status {
+      margin-top: 14px;
+      padding: 12px;
+      background: #f9fafb;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      max-height: 260px;
+      overflow: auto;
+    }
+    .status.success { background: var(--positive-bg); border-color: var(--positive-border); }
+    .status.error { background: var(--negative-bg); border-color: var(--negative-border); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Uploader PDF → Webhook (n8n)</h1>
+    <p class="subtitle">Sube un PDF y envíalo por <strong>multipart/form-data</strong> al webhook de n8n. Campo de archivo: <code>file</code>. Respuesta mostrada abajo.</p>
+
+    <div class="settings" aria-label="Configuración de webhook">
+      <div class="form-group">
+        <label class="label" for="webhookInput">URL del webhook</label>
+        <input id="webhookInput" class="input" type="url" placeholder="https://tu-n8n/webhook/mi-flujo/pdf-in" aria-label="URL del webhook">
+        <div class="help">Ejemplo n8n: <code>https://N8N_HOST/webhook/mi_flujo/webhook-test/…</code> en modo test.</div>
+      </div>
+
+      <div class="two-col">
+        <div class="form-group">
+          <label class="label" for="queryInput">Query params (opcional)</label>
+          <input id="queryInput" class="input" type="text" placeholder="ej. token=abc123&source=web">
+        </div>
+        <div class="form-group">
+          <label class="label" for="metadataInput">Metadata JSON (opcional)</label>
+          <input id="metadataInput" class="input" type="text" placeholder='{"user":"quique","note":"pdf factura"}'>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <div class="label">PDF</div>
+      <div class="dropzone" id="dropzone">
+        <div>Arrastra y suelta tu PDF aquí o</div>
+        <input class="file-native" type="file" id="fileInput" accept="application/pdf,.pdf">
+        <div class="help">Máx. 25 MB · 1 archivo PDF</div>
+      </div>
+    </div>
+
+    <div id="fileInfo" class="file-info">
+      <span class="chip" id="fileChip">📄 Ningún archivo seleccionado</span>
+    </div>
+
+    <div class="preview" id="preview">
+      <embed id="pdfPreview" type="application/pdf" />
+    </div>
+
+    <div class="progress" id="progress">
+      <div class="bar" id="bar"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="sendBtn" disabled>Enviar a n8n</button>
+      <button class="btn secondary" id="clearBtn" disabled>Limpiar</button>
+      <button class="btn ghost" id="cancelBtn" style="display:none;">✖️ Cancelar</button>
+    </div>
+
+    <div class="status" id="status" style="display:none;"></div>
+    <div class="help" style="margin-top:10px">Nota: si ves error de CORS, habilita “Allow CORS” en el webhook de n8n o usa un pequeño proxy en tu backend.</div>
+  </div>
+
+  <script>
+    const DEFAULT_WEBHOOK = "https://prime-amoeba-literally.ngrok-free.app/webhook-test/pdf-in";
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const statusBox = document.getElementById("status");
+    const fileInfo = document.getElementById("fileInfo");
+    const fileChip = document.getElementById("fileChip");
+    const progress = document.getElementById("progress");
+    const bar = document.getElementById("bar");
+    const preview = document.getElementById("preview");
+    const pdfPreview = document.getElementById("pdfPreview");
+    const webhookInput = document.getElementById("webhookInput");
+    const queryInput = document.getElementById("queryInput");
+    const metadataInput = document.getElementById("metadataInput");
+
+    let selectedFile = null;
+    let currentXhr = null;
+    let objectUrl = null;
+
+    function getWebhookUrl() {
+      return webhookInput.value.trim();
+    }
+
+    function loadWebhook() {
+      const saved = localStorage.getItem("webhookUrl");
+      webhookInput.value = saved || DEFAULT_WEBHOOK;
+    }
+
+    function persistWebhookSilently() {
+      const url = getWebhookUrl();
+      try { if (!url) return; new URL(url); localStorage.setItem("webhookUrl", url); } catch (_) {}
+    }
+
+    function showStatus(msg, isError = false) {
+      statusBox.style.display = "block";
+      statusBox.classList.toggle("error", isError);
+      statusBox.classList.toggle("success", !isError);
+      statusBox.textContent = msg;
+    }
+
+    function prettyPrintResponse(text, status, contentType) {
+      let output = text;
+      if (contentType && contentType.includes("application/json")) {
+        try {
+          const json = JSON.parse(text);
+          output = JSON.stringify(json, null, 2);
+        } catch (_) { /* mantener texto */ }
+      }
+      return `Respuesta (${status}):\n${output}`;
+    }
+
+    function resetStatus() {
+      statusBox.style.display = "none";
+      statusBox.textContent = "";
+      statusBox.classList.remove("error", "success");
+    }
+
+    function formatBytes(bytes) {
+      const units = ["B", "KB", "MB", "GB"]; let i = 0; let num = bytes;
+      while (num >= 1024 && i < units.length - 1) { num /= 1024; i++; }
+      return `${num.toFixed(num >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function clearPreview() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+      preview.style.display = "none";
+      pdfPreview.removeAttribute("src");
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      if (file.type !== "application/pdf") {
+        showStatus("El archivo debe ser un PDF.", true);
+        return;
+      }
+      if (file.size > 25 * 1024 * 1024) {
+        showStatus("El archivo no puede superar 25MB.", true);
+        return;
+      }
+      selectedFile = file;
+      sendBtn.disabled = false;
+      clearBtn.disabled = false;
+      // Muestra nombre y mantiene texto de la zona
+      fileInfo.style.display = "block";
+      fileChip.textContent = `📄 ${file.name} • ${formatBytes(file.size)}`;
+      resetStatus();
+
+      // Vista previa simple del PDF
+      clearPreview();
+      objectUrl = URL.createObjectURL(file);
+      pdfPreview.src = objectUrl;
+      preview.style.display = "block";
+    }
+
+    function clearSelection() {
+      selectedFile = null;
+      fileInput.value = "";
+      // Restablece texto visible, input nativo queda vacío
+      sendBtn.disabled = true;
+      clearBtn.disabled = true;
+      fileInfo.style.display = "none";
+      clearPreview();
+      resetStatus();
+      bar.style.width = "0%";
+      progress.style.display = "none";
+    }
+
+    dropzone.addEventListener("click", (e) => {
+      // Evita activar click cuando el target fue el propio input
+      if (e.target !== fileInput) fileInput.click();
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      handleFile(e.target.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(ev => {
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+
+    dropzone.addEventListener("drop", (e) => {
+      const file = e.dataTransfer.files[0];
+      handleFile(file);
+    });
+
+    webhookInput.addEventListener("change", persistWebhookSilently);
+
+    clearBtn.addEventListener("click", clearSelection);
+
+    cancelBtn.addEventListener("click", () => {
+      if (currentXhr) {
+        currentXhr.abort();
+      }
+    });
+
+    sendBtn.addEventListener("click", () => {
+      if (!selectedFile) return;
+      let url = getWebhookUrl();
+      try { new URL(url); } catch (_) { showStatus("La URL del webhook no es válida.", true); return; }
+      const qp = (queryInput.value || "").trim();
+      if (qp) {
+        url += (url.includes("?") ? "&" : "?") + qp.replace(/^\?/, "");
+      }
+
+      sendBtn.disabled = true;
+      clearBtn.disabled = true;
+      cancelBtn.style.display = "inline-flex";
+      showStatus("Enviando...");
+      progress.style.display = "block";
+      bar.style.width = "0%";
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      const meta = (metadataInput.value || "").trim();
+      if (meta) {
+        try { JSON.parse(meta); formData.append("metadata", meta); }
+        catch (_) { showStatus("Metadata JSON no es válido.", true); cancelBtn.style.display = "none"; sendBtn.disabled = false; clearBtn.disabled = false; return; }
+      }
+
+      const xhr = new XMLHttpRequest();
+      currentXhr = xhr;
+      xhr.open("POST", url);
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const percent = Math.round((e.loaded / e.total) * 100);
+          bar.style.width = percent + "%";
+        }
+      };
+
+      xhr.onreadystatechange = () => {
+        if (xhr.readyState !== 4) return;
+        cancelBtn.style.display = "none";
+        currentXhr = null;
+        sendBtn.disabled = false;
+        clearBtn.disabled = false;
+
+        const contentType = xhr.getResponseHeader("Content-Type") || "";
+        const text = xhr.responseText || "";
+        const ok = xhr.status >= 200 && xhr.status < 300;
+        showStatus(prettyPrintResponse(text, xhr.status, contentType), !ok);
+      };
+
+      xhr.onerror = () => {
+        cancelBtn.style.display = "none";
+        currentXhr = null;
+        sendBtn.disabled = false;
+        clearBtn.disabled = false;
+        showStatus("Error de red al enviar.", true);
+      };
+
+      xhr.onabort = () => {
+        cancelBtn.style.display = "none";
+        currentXhr = null;
+        sendBtn.disabled = false;
+        clearBtn.disabled = false;
+        showStatus("Carga cancelada por el usuario.", true);
+      };
+
+      xhr.send(formData);
+    });
+
+    // Inicialización
+    loadWebhook();
+  </script>
+</body>
+</html>
